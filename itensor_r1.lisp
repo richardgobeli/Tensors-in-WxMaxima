@@ -25,7 +25,7 @@
 (macsyma-module itensor) ;; added 9/24/82 at UCB
 
 (cond (($get '$itensor '$version) (merror "ITENSOR already loaded"))
-      (t ($put '$itensor '$v20261030 '$version)))
+      (t ($put '$itensor '$v20261127 '$version)))
 
 ;    Various functions in Itensor have been parceled out to separate files. A
 ;    function in one of these files will only be loaded in (automatically) if
@@ -2272,23 +2272,14 @@
    (setq left (cons term left))
    (go loop)))
 
-(defun idiffexpt1 (e x)
-;; RETURN: n*v^n*rename(v'/v) where e=v^n
-  (list '(mtimes) (caddr e) e
-;;    ($rename
-      (list '(mtimes) (list '(mexpt) (cadr e) -1)
-             (idiff (cadr e) x)
-      )
-;;    )
-  )
-)
-
 (defun idiffexpt (e x)
   (if (mnump (caddr e))
       (mul3 (caddr e) (power (cadr e) (addk (caddr e) -1)) (idiff (cadr e) x))
-      (mul2 e (add2 (mul3 (power (cadr e) -1) (caddr e) (idiff (cadr e) x))
-            (mul2 (simplifya (list '(%log) (cadr e)) t)
-              (idiff (caddr e) x))))))
+      (let ((dexp (idiff (caddr e) x)))
+        (mul2 e (add2 (mul3 (power (cadr e) -1) (caddr e) (idiff (cadr e) x))
+                      (if (zerop1 dexp)
+                          0
+                          (mul2 (simplifya (list '(%log) (cadr e)) t) dexp)))))))
 
 (defmfun idiffint (e x)
   (let (a)
@@ -2382,57 +2373,38 @@
          (if (eq (caar e) '%sum) u (mul2 e u))))))
 
 (defun idiffgrad (e x)
-  (let ((fun (caar e)) grad args result)
+  (let ((fun (caar e)) grad args)
     (cond ((and (eq fun 'mqapply) (zl-get (caaadr e) 'grad))
-       (setq result
-             (idiffgrad (cons (cons (caaadr e) nil) (append (cdadr e) (cddr e)))
-                        x))
-       ;; A noun form for f(n,x) is one for f[n](x)
-       (if (isinop result '%idiff) (idiff%deriv (list e x 1)) result))
+       (idiffgrad (cons (cons (caaadr e) nil) (append (cdadr e) (cddr e)))
+              x))
       ((or (eq fun 'mqapply) (null (setq grad (zl-get fun 'grad))))
        (if (not (depends e x)) 0 (idiff%deriv (list e x 1))))
       ((not (= (length (cdr e)) (length (car grad))))
        (merror "Wrong number of arguments for ~:M" fun))
       (t (setq args (idiffmap (cdr e) x))
-         ;; The derivatives are used as SDIFFGRAD uses them: The arguments
-         ;; are substituted for the placeholder names in parallel, and a
-         ;; derivative given as a function is called with the arguments.
-         (let ((subst (cons '(mlist)
-                            (mapcar #'(lambda (a b) (list '(mequal) a b))
-                                    (car grad) (cdr e)))))
-           (setq result
-                 (addn (mapcar
-                        #'mul2
-                        (do ((l1 (cdr grad) (cdr l1))
-                             (args args (cdr args)) (l2))
-                            ((null l1) (nreverse l2))
-                          (setq l2 (cons (cond ((equal (car args) 0) 0)
-                                               ((functionp (car l1))
-                                                (multiple-value-bind (d final)
-                                                    (apply (car l1) (cdr e))
-                                                  (if final
-                                                      d
-                                                      ($psubstitute subst d))))
-                                               (t ($psubstitute subst (car l1))))
-                                         l2)))
-                        args)
-                       t)))
-         (if (or (null result) (not (freeof nil result)))
-           ;; A derivative has returned NIL for an argument whose
-           ;; derivative is not 0. Return a noun form.
-           (idiff%deriv (list e x 1))
-           result)))))
+         (addn (mapcar
+            #'mul2
+            (cdr (substitutel
+              (cdr e) (car grad)
+              (do ((l1 (cdr grad) (cdr l1))
+                   (args args (cdr args)) (l2))
+                  ((null l1) (cons '(mlist) (nreverse l2)))
+                (setq l2 (cons (cond ((equal (car args) 0) 0)
+                         (t (car l1)))
+                       l2)))))
+            args)
+           t)))))
 
 (defmfun idiff (e x)
   (cond
          (($constantp e) 0.)
-	     ((alike1 e x) 1.)
+	     ;; ((alike1 e x) 1.) ; removed: x is an index label, not a variable
 	     ((or (atom e) (member 'array (cdar e) :test #'eq))
 ;;	      (ichainrule e x))
 ;;        (idiff%deriv (list e x 1)))
           0)
 	     ((kindp (caar e) '$constant) 0.)                    ;New line added
-	     ((eq (caar e) 'mrat) (ratdx e x))
+	     ((eq (caar e) 'mrat) (idiff (ratdisrep e) x))
 	     ((eq (caar e) 'mplus)
 	      (simplus (cons '(mplus) (idiffmap (cdr e) x))
 		       1.
@@ -2448,7 +2420,7 @@
 		     (cdr e))))
 	     ((eq (caar e) 'mtimes)
  	      (addn (idifftimes (cdr e) x) t))
-	     ((eq (caar e) 'mexpt) (idiffexpt1 e x))
+	     ((eq (caar e) 'mexpt) (idiffexpt e x))
 	((rpobj e) (diffrpobj e x))
     ((and (boundp '$imetric) (eq (caar e) '%determinant)
       (eq (cadr e) $imetric))
@@ -2950,18 +2922,18 @@ indexed objects")) (t (return (flush (arg 1) l nil))))))
 	  (
         (= nargs 0)
 	    (mtell "Enter tensor name: ") 
-	    (setq fun (meval (retrieve nil nil)))
+	    (setq fun (meval (retrieve nil nil '$entertensor)))
       )
 	  ((setq fun (arg 1)))
     )
     (mtell "Enter a list of the covariant indices: ")
-    (setq cov (checkindex (meval (retrieve nil nil)) fun))
+    (setq cov (checkindex (meval (retrieve nil nil '$entertensor)) fun))
     (cond ((atom cov) (setq cov (cons smlist (ncons cov)))))
     (mtell "Enter a list of the contravariant indices: ")
-    (setq contr (checkindex (meval (retrieve nil nil)) fun))
+    (setq contr (checkindex (meval (retrieve nil nil '$entertensor)) fun))
     (cond ((atom contr) (setq contr (cons smlist (ncons contr)))))
     (mtell "Enter a list of the derivative indices: ")
-    (setq deriv (checkindex (meval (retrieve nil nil)) fun))
+    (setq deriv (checkindex (meval (retrieve nil nil '$entertensor)) fun))
     (setq deriv
       (cond ((atom deriv) (ncons deriv))
 		    (t (cdr deriv))
