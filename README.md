@@ -13,7 +13,8 @@ The wxm form of the file has questions in the file that causes command line maxi
 - Modified itensor_r1.lisp to have the ishow give a better index display with staggered indices from top to bottom.
   Updated with idiff of exponent of %e fix.
 - Conformal Structure of Quantum Wave Mechanics math converted to WxMaxima from
-  Appendix A: Computer algebra script for conformal dilation of the Klein-Gordon Lagrangian
+  Appendix A: Computer algebra script for conformal dilation of the Klein-Gordon Lagrangian.
+  
   Conformal Structure of Quantum Wave Mechanics
   by Richard James Petti, ORCID: 0000-0002-9066-7751
   146 Gray Street, Arlington MA 02476 USA
