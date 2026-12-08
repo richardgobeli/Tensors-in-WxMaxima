@@ -1,0 +1,276 @@
+/* [wxMaxima: title   start ]
+Conformal Structure of Quantum Wave Mechanics
+by Richard James Petti, ORCID: 0000-0002-9066-7751
+146 Gray Street, Arlington MA 02476 USA
+email: rjpetti@gmail.com, rjpetti@alum.mit.edu
+July 16, 2022
+   [wxMaxima: title   end   ] */
+/* [wxMaxima: section start ]
+I have finally got a conversion to Maxima and WxMaxima.
+   [wxMaxima: section end   ] */
+/* [wxMaxima: subsect start ]
+Specify that g is the metric. This loads Macsyma's indical tensor package.
+Define nm as an alias for name inm that is hard coded in Macsyma.
+Specify that these variables are non-negative.
+   [wxMaxima: subsect end   ] */
+/* [wxMaxima: subsect start ]
+Spacetime coordinates are always Minkowski coordinates.
+* Dim = spacetime dimension >= 2, with coordinates (ct, x1, ..., xdim -1)
+* g_μν = metric, with signature is ( + , - , - , - ). We write g_μν and g^μν explicitly to avoid sign ambiguities.
+* hb = Plancks reduced constant h_bar = h/(2 π)
+* ψ = R exp( - i S) = scalar relativistic KG field, with complex conjugate ψ† (denoted χ in code)
+* m = mass c2
+* p = Momentum operator = i hb d/dx
+* nm = nonmetricity covector of conformal dilations.
+* In Macsyma input code, the symbol "@" before a tensor index indicates it is an upper (contravariant) index.
+   [wxMaxima: subsect end   ] */
+/* [wxMaxima: subsubsect start ]
+This load the index tensor package with a revision r1 to do tensor index staggered format.
+   [wxMaxima: subsubsect end   ] */
+load("itensor_r1.lisp");
+get('itensor,'version);
+derivabbrev:true;
+(loadprint : false, imetric(g), alias(nm, inm), assume(R >= 0, m >= 0, hb >= 0, Kgrav >= 0));
+dispsym(g,2,0);
+dispsym(g,0,2);
+/* [wxMaxima: subsect start ]
+1. Klein-Gordon Lagrangian and variations in terms of ψ
+   [wxMaxima: subsect end   ] */
+/* [wxMaxima: subsect start ]
+Write the Lagrangian of the wave field in tensor index notation.
+The Lagrangian has these overall factors:
+* divided by a factor of m so that the momentum tensor has units of energy-momentum.
+* Omit factor of 1/2 in Wald, so that momentum tensor contains term p^i p^j /m 
+(not 1/2 p^i p^j /m).
+   [wxMaxima: subsect end   ] */
+(remcomps(psi), remcomps(chi),
+kg_lagrangian1 : (- hb^2*chi([],[],a)*psi([],[],b)*g([],[a,b]) + m^2*chi([])*psi([]))/m,
+ishow('kg_lagrangian1 = kg_lagrangian1) )$
+/* [wxMaxima: subsect start ]
+Vary the Klein-Gordon action by the wave function ψ and ψ† (denoted χ in code).
+Flush derivatives of metric g to get the equation in special relativity with Minkowski coordinates.
+(We will declare g constant after computing the momentum tensor as the variation of the action by g.)
+   [wxMaxima: subsect end   ] */
+/* /*block([ivariation_deriv_degree : 1], kg_equation1 : ivariation(kg_lagrangian1, chi([],[])),
+kg_equation1 : ratsimp(icanform( icontract(flushd(kg_equation1, g)))),
+kg_equation1 = 0, ishow('kg_equation1= %%) )$*/; */
+ishow(kg_equation1 :(diff(kg_lagrangian1,chi([],[]))-covdiff(diff(kg_lagrangian1,chi([],[],i)),i)))$ 
+ishow(kg_equation1 :canform(contract(rename(canform(contract(expand(ev(kg_equation1,ichr2))))))))$ 
+ishow(kg_equation1 :factor(canform(ratsimp(canform(contract(flushd(kg_equation1, g)))))))$
+(kg_equation1 =0,  ishow('kg_equation1=%%))$
+/* [wxMaxima: subsect start ]
+The momentum tensor is the variation of the action by metric g, divided by sqrt( |det(g)| ).
+First vary the action by g to get the momentum tensor, then restrict g to be the Minkowski metric.
+The action integral is integrate(L sqrt(|det(g)|) dx).
+   [wxMaxima: subsect end   ] */
+/* /*(kg_mom0 : facsum(ivariation( kg_lagrangian1*sqrt(abs(det(g))), g([i,j]))/sqrt(abs(det(g))), hb),
+ishow('kg_mom0 = kg_mom0))*/; */
+tellsimp('diff(psi([],[],b),g([i,j],[])),0);
+tellsimp('diff(chi([],[],a),g([i,j],[])),0);
+tellsimp('diff(psi([],[],b),g([j,i],[])),0);
+tellsimp('diff(chi([],[],a),g([j,i],[])),0);
+/* [wxMaxima: subsect start ]
+Do the symmetric permutations of the deriviative of g([i,j]) as ( diff(xx,g([i,j])) + diff(xx,g([j,i])) )/2
+   [wxMaxima: subsect end   ] */
+ishow(kg_mom01 :facsum((diff(kg_lagrangian1*sqrt(-(determinant(g))),g([i,j],[]))-covdiff(diff(kg_lagrangian1*sqrt(-(determinant(g))),g([i,j],[],k)),k))/sqrt(-(determinant(g)))))$
+ishow(kg_mom02 :facsum((diff(kg_lagrangian1*sqrt(-(determinant(g))),g([j,i],[]))-covdiff(diff(kg_lagrangian1*sqrt(-(determinant(g))),g([j,i],[],k)),k))/sqrt(-(determinant(g)))))$ 
+/* [wxMaxima: subsect start ]
+Add and divide by 2
+   [wxMaxima: subsect end   ] */
+flipflag: not flipflag;
+decsym(g,2,0,[sym(all)],[]);
+decsym(g,0,2,[],[sym(all)]);
+kg_mom0:ishow(facsum(canform(expand((kg_mom01+kg_mom02)/2)),hb))$
+/* [wxMaxima: subsect start ]
+Macysma needs help to combine the last two terms above.
+See equation (4.2.20), page 63 [General Relativ ity, 1984, by R. M. Wald]. Adjust for g ~ (-,+,+,+) in Wald.
+This work divides Wald's value by mass so that the momentum tensor has the units of energy-momentum.
+   [wxMaxima: subsect end   ] */
+block([tmp], tmp: expand(kg_mom0), substpart( part(tmp, 3), tmp, 4),
+kg_mom1 : multthru(facsum(%%, g([],[i, j]))),
+ishow('kg_mom1 = kg_mom1))$
+/* [wxMaxima: section start ]
+2. Lagrangian and its variational derivatives in complex polar form
+2.1 Wave function and Lagrangian in complex polar form
+Define the wave function ψ as R exp( - i S), where R = amplitude, S = phase.
+   [wxMaxima: section end   ] */
+declare([R,S,p,g],real);
+(remcomps(psi), components(psi([],[]),R([],[])*exp( - %i*S([],[]))),
+remcomps(chi), components(chi([],[]), R([],[])*exp(%i*S([],[]))),
+ishow(['psi = psi([],[]), 'chi = chi([],[])]) )$
+/* [wxMaxima: subsect start ]
+Define pattern match rules that replace d(S) with p/hb (momentum) and replace second derivatives of S.
+Matchdeclare tells the pattern matcher that a variable must be atomic to be used in a match.
+   [wxMaxima: subsect end   ] */
+(matchdeclare([i%,j%],atom),
+[defrule(S_to_p1, S([],[],i%), p([i%])/hb), defrule(S_to_p2, S([],[],i%,j%), p([i%],[],j%)/hb)],
+ishow(%%) )$
+/* [wxMaxima: subsubsect start ]
+Express Klein-Gordon Lagrangian in terms of amplitude R and momentum p.
+Apply the pattern matching rule to the Lagrangian to replace d(S) with - p/hb.
+The structure of the Lagrangian is R2 (m2 - p2) - R2 * (quantum terms). ??
+   [wxMaxima: subsubsect end   ] */
+(kg_lagr_polar1 : canform(expand(apply1(ev(kg_lagrangian1), S_to_p1))),
+ishow('kg_lagr_polar1 = kg_lagr_polar1) )$
+/* [wxMaxima: subsect start ]
+2.2 Wave equation in terms of amplitude and momentum vector
+Multiply the wave equation by the conjugate wave function and express result in terms of R and p.
+   [wxMaxima: subsect end   ] */
+(kg_eqn_polar1 : rectform(facsum(flushd(apply1(ev(chi([],[])*kg_equation1),S_to_p2,S_to_p1), g),hb)),
+ishow('kg_eqn_polar1 = kg_eqn_polar1) )$
+/* [wxMaxima: subsubsect start ]
+2.2.1 Real part of KG equation is the off-shell quantum version of the relativistic momentum constraint p2 - m2 = 0.
+Since g ~ (+, -, -, -), the quantum term hb2 R R,j,k g^jk is positive near the center of wave packets.
+This means that the extra energy content of a wave packet is positive.
+   [wxMaxima: subsubsect end   ] */
+(kg_eqn_polar_real1 : realpart(kg_eqn_polar1),
+ishow('kg_eqn_polar_real1 = kg_eqn_polar_real1) )$
+/* [wxMaxima: subsubsect start ]
+2.2.2 Imaginary part of kg_eqn_polar1 is quantum version of the momentum conservation law div(r2 p)=0.
+   [wxMaxima: subsubsect end   ] */
+(kg_eqn_polar_imag1 : ratsimp(canform(imagpart(kg_eqn_polar1)), m, hb),
+ishow('kg_eqn_polar_imag1 = kg_eqn_polar_imag1) )$
+/* [wxMaxima: subsect start ]
+2.5 The momentum tensor is vary(action, metric).
+kg_mom1 expresses the momentum tensor in terms of wave function  and its conjugate.
+kg_mom_polar1 expresses the momentum tensor in complex polar form.
+   [wxMaxima: subsect end   ] */
+(kg_mom_polar0 : facsum(canform(expand(ev(kg_mom1))), R, S),
+ishow( 'kg_mom_polar0 = kg_mom_polar0) )$
+/* [wxMaxima: subsect start ]
+Below is the imaginary part of kg_mom_polar0, which equals zero.
+Macsyma utlities for applying tensor symmetries do not know how to simplify these terms.
+* The first term = 0. Macsyma is unable to determine that (u j vk - v j uk) gjk = 0 .
+* The second term = 0, because it results from variation of action by gij , which Macsyma knows is symmetric.
+   [wxMaxima: subsect end   ] */
+ishow(trigsimp(expand(demoivre(imagpart(ev(kg_mom0))))))$
+/* [wxMaxima: subsect start ]
+The symmetries of g times an antisymmetric terms is zero. 
+   [wxMaxima: subsect end   ] */
+ishow(canform(%))$
+/* [wxMaxima: subsect start ]
+What remains of kg_mom_polar0 is the real part, which is manifestly symmetric.
+   [wxMaxima: subsect end   ] */
+(kg_mom_polar1 : trigsimp(expand(demoivre(realpart(ev(kg_mom0))))),
+ishow('kg_mom_polar1 = kg_mom_polar1))$
+/* [wxMaxima: subsect start ]
+kg_mom_polar2 expresses the momentum tensor in terms of amplitude R and momentum vector p.
+   [wxMaxima: subsect end   ] */
+(canform(contract(expand(apply1(kg_mom_polar1, S_to_p1)))),
+kg_mom_polar2 : multthru(facsum(%%, hb)),
+ishow('kg_mom_polar2 = kg_mom_polar2) )$
+/* [wxMaxima: subsect start ]
+The last two terms in the numerator are identical. We help Macsyma to make this simplification.
+   [wxMaxima: subsect end   ] */
+(substpart(g([],[%1, i])*g([],[%2, j]), kg_mom_polar2, 2, 1,1, 3, 3,1),
+kg_mom_polar3 : %%, ishow('kg_mom_polar3 = kg_mom_polar3) )$
+/* [wxMaxima: section start ]
+3. Lagrangian from conformal dilations
+
+Include conformal dilations in the geometry. The switch inonmet_flag turn on this feature.
+The dilation covector is denoted nm .
+Specify that metric g is constant, so the computations are for special relativity, without gravitation.
+Variation with respect to g will not work when g is declared constant.
+   [wxMaxima: section end   ] */
+(inonmet_flag : true, declare(g, constant))$
+/* [wxMaxima: subsect start ]
+3.1 Covariant derivatives with conformal dilations
+
+This subsection contains background information not direclty needed in the computations. It is included to help familiarize the reader with conformal dilataion in an otherwise flat space.
+Covariant derivative of metric g in the x^k direction, expressed with connection coefficients.
+* inmckj^i are the the contributions of the conformal dilations to the connection coefficients.
+* ichr2 are the indicial Christoffel connection coefficients. Since g is constant, the ichr2 vanish.
+   [wxMaxima: subsect end   ] */
+(rename(ev(covdiff(g([i,j]), k),inmc2)),  ishow('covdiff(g([i,j]),k) = ev(%%)))$
+/* [wxMaxima: subsubsect start ]
+Covariant derivative of metric g in the x^k direction, expressed with the conformal dilation covector nm^k.
+This shows that nm^k is the expansion factor when g is parallel translated in direction d/dx^k.
+Maxima needs ichr1,inmc1 to get nm_k * g_ij.  infeval is an option in Maxima ev to evaluate until no changes in result.
+   [wxMaxima: subsubsect end   ] */
+(contract(ev(canform(contract(expand(rename(ev(covdiff(g([i,j]), k)))))),ichr1,inmc1)),
+ishow('covdiff(g([i,j]),k) = ev(%%)))$
+/* [wxMaxima: subsubsect start ]
+Covariant derivative of vectorfield v in the x^k direction, expressed with connection coefficients:
+   [wxMaxima: subsubsect end   ] */
+(canform(contract(expand(rename(ev(covdiff(v([-j]), k)))))),
+ishow('covdiff(v([],[j]), k) = ev(%%,expand)))$
+/* [wxMaxima: subsubsect start ]
+Covariant derivative of vectorfield v in the x^k direction, expressed with the conformal dilation covectorfield nm^k: infeval is an option in Maxima ev to evaluate until no changes in result.
+   [wxMaxima: subsubsect end   ] */
+(canform(contract(expand(rename(ev(covdiff(v([],[j]), k)))))),
+ishow('covdiff(v([],[j]), k) = ev(contract(canform(ev(%%,ichr2))),inmc2)))$
+/* [wxMaxima: subsubsect start ]
+Covariant derivative of covectorfield  in the x^k direction, expressed with connection coefficients:
+   [wxMaxima: subsubsect end   ] */
+(rename(ev(covdiff(omega([j]), k))), ishow('covdiff(omega([j]), k) = ev(%%,icc2)))$
+/* [wxMaxima: subsubsect start ]
+Covariant derivative of covectorfield  in the x^k direction, expressed with the conformal dilation vectorfield nm^k:  infeval is an option in Maxima ev to evaluate until no changes in result.
+   [wxMaxima: subsubsect end   ] */
+(canform(contract(expand(rename(ev(covdiff(omega([j]), k)))))),
+ishow('covdiff(omega([j]), k) = flushd(contract(expand(ev(%%,inmc2,ichr2))),g)))$
+/* [wxMaxima: subsect start ]
+3.2 Scalar curvature of conformal dilations
+
+Start with the scalar curvature function iscurvature in Macsyma. It needs simplifcation so we do not display it.
+   [wxMaxima: subsect end   ] */
+(scalar_curv1 : rename(ev(scurvature([a,b,c],[b])*g([],[a,c]))), ishow('scalar_curv1 = scalar_curv1))$
+/* [wxMaxima: subsubsect start ]
+Start with the scalar curvature function iscurvature in Macsyma, and perform these simplifications.
+a) infeval converts connection coeffiicents to nonmetricity covector nm. infeval is an option in Maxima ev      to evaluate until no changes in result.
+b) icanform puts indices in standard order: example: g([i,j]) and g([j,i]) both become g([i, j]).
+c) icontract contracts tensor indices.
+d) eval makes some terms that are identical combine or cancel.
+e) rename standardizes contracted index names. Example: nm[a]*g[-a, -b]*nm[b] and
+nm[c]*g[-c, -d]*nm[d] both become nm[%1]*g[-%1, -%2]*nm[%2].
+f) icanform restores identical represention of some identical terms.
+g) facsum orgainzies factors and sums to simplfy the final expression
+   [wxMaxima: subsubsect end   ] */
+(multthru(facsum(canform(rename(ev(contract(canform(ev(icurvature([a,b,c],[b])*g([],[a,c]),g,infeval,nouns)))))), nm([%1]))),
+scalar_curv2 : facsum(flushd(canform(rename((ev(%%,g,infeval,nouns)))),g),nm([%1])))$
+ishow('scalar_curv2=scalar_curv2:subst([nm([],[%1],%1)=('dim-1)/3*nm([%1],[],%2)*'g([],[%1,%2]),
+            nm([],[%1])=('dim-1)*('dim-2)/2/3*nm([%2])*'g([],[%1,%2])],multthru(scalar_curv2)))$
+/* [wxMaxima: subsubsect start ]
+Scalar curvature in Macsyma 
+(multthru(facsum(icanform(rename(eval(icontract(icanform(infeval(iscurvature([]))))))), nm([%1]))),
+scalar_curv2 : %%, ishow('scalar_curv2 = scalar_curv2));   
+The result below differs by a sign:
+   [wxMaxima: subsubsect end   ] */
+ishow('result_scalar_curv2 = result_scalar_curv2 :(-nm([%1])*g([],[%1,%2])*nm([%2])*('dim-2)*('dim-1))/4-nm([%1],[],%2)*g([],[%1,%2])*('dim-1))$
+ishow(result_scalar_curv2_4d :contract(ev(result_scalar_curv2)))$
+/* [wxMaxima: subsubsect start ]
+Special relativistic scalar curvature with conformal dilation for four spacetime dimensions.
+Differes by sign.
+   [wxMaxima: subsubsect end   ] */
+(scalar_curv2_4d : (ev(scalar_curv2)), ishow(scalar_curv2_4d))$
+/* [wxMaxima: subsect start ]
+Conformal dilation covector for Klein-Gordon field
+
+The essence of the definition of the conformal dilation covector nm is the product of the gradient of amplitude R of
+the wave function and Planck's reduced constant hb = h/(2 π).
+The field equations of general relativity are G_ab / (2 Kgrav) = (momentum_ab), where Kgrav = (8 π G / c^4).
+nm includes a factor sqrt(2 Kgrav) to cancel this out, so nm fits into general relativity with correct units. The
+factors in dim enable nm to replicate the quantum term in the KG equation in spacetime of any dimension.
+   [wxMaxima: subsect end   ] */
+(remcomps(nm), components(nm([k]), 2*sqrt(2*Kgrav)/sqrt((m*('dim-2)*('dim-1)))* hb* R([], [],k)),
+block([tmp], tmp([k]), subst('nm, tmp, %%)), ishow(%% = nm([k])) )$
+/* [wxMaxima: subsect start ]
+Scalar curvature with dilation covector of Klein-Gordon field
+
+Compute the scalar curvature using the assigned value of nm.
+   [wxMaxima: subsect end   ] */
+ishow(scalar_curv2)$
+(scalar_curv3 : facsum(  (expand(ev((scalar_curv2)))), Kgrav, hb),
+ishow('scalar_curv3 = scalar_curv3))$
+/* [wxMaxima: subsubsect start ]
+The Laplacian of a function is a divergence so it contributes only a boundary term in the action integral.
+So it can be omitted from the Lagrangian without affecting the action integral or its variational derivatives
+such as the field equation or the momentum tensor.
+   [wxMaxima: subsubsect end   ] */
+(factor(expand(ratsubst(0, R([],[],%1,%2), (expand(ev(scalar_curv3)))))),
+scalar_curv4 : %%, ishow('scalar_curv4 = scalar_curv4))$
+/* [wxMaxima: subsubsect start ]
+Compute scalar curvature divided by 2 Kgrav for a spacetime of any dimension dim.
+   [wxMaxima: subsubsect end   ] */
+( scalar_curv4_div2k : scalar_curv4/(2*Kgrav),
+ishow('scalar_curv4/(2*Kgrav) = scalar_curv4_div2k))$
+
